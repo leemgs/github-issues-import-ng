@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/repo-logo.svg" alt="github-issues-import-ng logo" width="100%">
+</p>
+
 
 ## Introduction ##
 The **github-issue-import-ng** repository is to import issues and pull requests from one repository to another; works even for private repositories, and if the two repositories are not related to each other in any way.
