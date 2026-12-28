@@ -76,6 +76,47 @@ class InitConfigTest(unittest.TestCase):
 
 class ImportIssuesSummaryTest(unittest.TestCase):
 
+    def test_skipped_pull_request_does_not_collect_related_data(self):
+        gh = load_module()
+        for section in ("source", "target", "format", "settings"):
+            gh.config.add_section(section)
+        gh.config.set("target", "repository", "owner/dst")
+        for name in ("import-comments", "import-milestone", "import-labels"):
+            gh.config.set("settings", name, "True")
+        gh.config.set("settings", "import-pulls", "False")
+        pr = make_issue(3, "open", pull_request=True)
+        pr.update(comments=2, milestone={"title": "PR milestone"},
+                  labels=[{"name": "PR label"}])
+        out = io.StringIO()
+        with mock.patch.object(gh, "get_milestones", return_value=[]), \
+                mock.patch.object(gh, "get_labels", return_value=[]), \
+                mock.patch.object(gh, "get_comments_on_issue") as comments, \
+                mock.patch.object(gh.query, "yes_no", return_value=False), \
+                redirect_stdout(out):
+            with self.assertRaises(SystemExit):
+                gh.import_issues([pr])
+        comments.assert_not_called()
+        for field in ("new comments", "new milestones", "new labels"):
+            self.assertIn(" * 0 " + field, out.getvalue())
+
+    def test_imports_pr_with_missing_pull_request_html_url(self):
+        gh = load_module()
+        for section in ("source", "target", "format", "settings"):
+            gh.config.add_section(section)
+        gh.config.set("target", "repository", "owner/dst")
+        for name in ("import-comments", "import-milestone", "import-labels"):
+            gh.config.set("settings", name, "False")
+        gh.config.set("settings", "import-pulls", "True")
+        pr = make_issue(3, "open", pull_request=True)
+        pr["pull_request"]["html_url"] = None
+        with mock.patch.object(gh, "get_milestones", return_value=[]), \
+                mock.patch.object(gh, "get_labels", return_value=[]), \
+                mock.patch.object(gh, "send_request", return_value={"title": "created"}) as request, \
+                mock.patch.object(gh.query, "yes_no", return_value=True), \
+                redirect_stdout(io.StringIO()):
+            gh.import_issues([pr])
+        self.assertIn("Originally opened", request.call_args.args[2]["body"])
+
     def test_issue_counts_are_not_doubled_and_skipped_prs_not_counted(self):
         gh = load_module()
         for section in ("source", "target", "format", "settings"):
@@ -98,6 +139,36 @@ class ImportIssuesSummaryTest(unittest.TestCase):
         self.assertIn(" * 1 open issues", text)
         self.assertIn(" * 1 closed issues", text)
         self.assertIn(" * 0 pull requests", text)
+
+
+class PaginationTest(unittest.TestCase):
+    def test_list_endpoints_fetch_every_page(self):
+        gh = load_module()
+        for fn, endpoint, separator, args in (
+            (gh.get_milestones, "milestones?state=open", "&", ("target",)),
+            (gh.get_labels, "labels", "?", ("target",)),
+            (gh.get_comments_on_issue, "issues/7/comments", "?", ("source", {"number": 7, "comments": 2})),
+        ):
+            with self.subTest(endpoint=endpoint), mock.patch.object(
+                gh, "send_request", side_effect=[[{"id": 1}], [{"id": 2}], []]
+            ) as request:
+                self.assertEqual(fn(*args), [{"id": 1}, {"id": 2}])
+                self.assertEqual(request.call_args_list, [
+                    mock.call(args[0], endpoint + separator + "page=" + str(page))
+                    for page in range(1, 4)
+                ])
+
+    def test_zero_comments_does_not_make_request(self):
+        gh = load_module()
+        with mock.patch.object(gh, "send_request") as request:
+            self.assertEqual(gh.get_comments_on_issue("source", {"number": 7, "comments": 0}), [])
+        request.assert_not_called()
+
+    def test_repeated_page_fails_instead_of_looping(self):
+        gh = load_module()
+        with mock.patch.object(gh, "send_request", return_value=[{"id": 1}]):
+            with self.assertRaisesRegex(SystemExit, "repeated a page"):
+                gh.get_labels("target")
 
 
 if __name__ == "__main__":

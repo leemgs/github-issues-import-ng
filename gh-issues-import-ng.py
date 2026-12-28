@@ -267,12 +267,29 @@ def send_request(which, url, post_data=None, method=None):
     return json.loads(json_data.decode("utf-8"))
 
 
+def get_all_pages(which, endpoint):
+    """Fetch every page of a list endpoint, including Gogs-compatible pagination."""
+    items = []
+    page = 1
+    previous_batch = None
+    separator = "&" if "?" in endpoint else "?"
+    while True:
+        batch = send_request(which, "%s%spage=%d" % (endpoint, separator, page))
+        if not batch:
+            return items
+        if batch == previous_batch:
+            sys.exit("ERROR: %s repeated a page for %s; unable to fetch the complete list." % (which, endpoint))
+        items.extend(batch)
+        previous_batch = batch
+        page += 1
+
+
 def get_milestones(which):
-    return send_request(which, "milestones?state=open")
+    return get_all_pages(which, "milestones?state=open")
 
 
 def get_labels(which):
-    return send_request(which, "labels")
+    return get_all_pages(which, "labels")
 
 
 def get_issue_by_id(which, issue_id):
@@ -303,7 +320,7 @@ def get_issues_by_state(which, state):
 
 def get_comments_on_issue(which, issue):
     if issue['comments'] != 0:
-        return send_request(which, "issues/%s/comments" % issue['number'])
+        return get_all_pages(which, "issues/%s/comments" % issue['number'])
     else:
         return []
 
@@ -390,13 +407,16 @@ def import_issues(issues):
     new_labels = []
 
     for issue in issues:
+        is_pull_request = issue.get('pull_request') is not None
+        if is_pull_request and not config.getboolean('settings', 'import-pulls'):
+            continue  # Skip related comments, milestones and labels as well.
 
         new_issue = {}
         new_issue['title'] = issue['title']
 
         if config.getboolean('settings', 'import-comments') and 'comments' in issue and issue['comments'] != 0:
-            num_new_comments += int(issue['comments'])
             new_issue['comments'] = get_comments_on_issue('source', issue)
+            num_new_comments += len(new_issue['comments'])
 
         if config.getboolean('settings', 'import-milestone') and 'milestone' in issue and issue[
             'milestone'] is not None:
@@ -438,13 +458,9 @@ def import_issues(issues):
             template_data['url'] = issue['html_url']
         template_data['body'] = issue['body']
 
-        if 'pull_request' in issue.keys() and issue['pull_request'] is not None:
-            if config.getboolean('settings', 'import-pulls'):
-                pull_request_ids.append(issue['id'])
-                if issue['pull_request']['html_url'] is not None:
-                    new_issue['body'] = format_pull_request(template_data)
-            else:
-                continue  # skip this (pull request) issue
+        if is_pull_request:
+            pull_request_ids.append(issue['id'])
+            new_issue['body'] = format_pull_request(template_data)
         else:  # regular issue, not a pull request
             new_issue['body'] = format_issue(template_data)
 

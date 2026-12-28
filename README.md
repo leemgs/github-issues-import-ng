@@ -139,9 +139,9 @@ Every issue imported will create a new issue in the target repository. Remember 
 
 If the issue is a pull request, this will be indicated on the issue, and a link to the code will be provided. However, it will be treated as a new issue in the target repository, and **not** a pull request. Pulling in the suggested code into the repository will need to be done manually.
 
-Any comments on the issue will be imported, however, the author of all imported comments will be the account specified in the `config.ini` file. Instead, a link and header is provided for each comment indicating who the original author was and the original date and time of the comment. Any subsequent comments added to the issue after it has been imported into the target repository will not be included.
+All pages of issue comments are imported unless comments are disabled; when pull requests are ignored, their comments, labels and milestones are skipped too. However, the author of all imported comments will be the account specified in the `config.ini` file. Instead, a link and header is provided for each comment indicating who the original author was and the original date and time of the comment. Any subsequent comments added to the issue after it has been imported into the target repository will not be included.
 
-Labels and milestones attached to the issue will be imported and added to the target repository if they do not already exist there. If the label or milestone with the same name already exists, the issue will point to the existing one, and any difference in the description or other details will be ignored.
+Labels and milestones attached to the issue will be imported and added to the target repository if they do not already exist there. The importer checks every page of existing labels and open milestones. If the label or milestone with the same name already exists, the issue will point to the existing one, and any difference in the description or other details will be ignored.
 
 If allowed by GitHub's policies, it may be a good idea to use a token key instead of a password of a "neutral" account to import the issues and issue comments.
 * https://developer.github.com/apps/building-github-apps/understanding-rate-limits-for-github-apps/
