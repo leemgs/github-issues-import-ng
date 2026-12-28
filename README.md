@@ -17,14 +17,49 @@ The goal of this repository is as following:
 * Support a issue migration between github enterprise and github community as well as github communities
 
 
+## Repository Layout ##
+```
+.
+├── gh-issues-import-ng.py   # main importer (Python 3, standard library only)
+├── query.py                 # interactive prompts (username / password / yes-no)
+├── run-all-issues.sh        # imports a range of issue numbers one by one, with rate-limit waits
+├── config.ini.sample        # sample configuration; copy it to config.ini
+├── templates/               # issue.md, pull_request.md, comment.md (string.Template files)
+├── tests/                   # offline unit tests
+└── LICENSE.md               # MIT
+```
+
+## Requirements ##
+* Python 3 (only the standard library is used: `urllib`, `json`, `configparser`, `argparse`)
+* `bash`, `yes` and `curl` for `run-all-issues.sh`
+* An account (preferably a personal access token used as the password) that can read the source repository and write issues to the target repository
+
 ## Getting Started ##
-To quickly get started, rename `config.ini.sample` to `config.ini`, and edit the fields to match your login info and repository info. If you want to store `config.ini` file in a different folder, use the `--config <file>` option to specify which config file to load in.
+To quickly get started, copy `config.ini.sample` to `config.ini`, and edit the fields to match your login info and repository info. If you want to store `config.ini` file in a different folder, use the `--config <file>` option to specify which config file to load in. `config.ini` is listed in `.gitignore`; never commit it.
 ```bash
 $ cp ./config.ini.sample ./config.ini
 $ vi ./config.ini
-$ vi ./run-all-issue.sh
-$ ./run-all-issue.sh
+$ vi ./run-all-issues.sh
+$ ./run-all-issues.sh --query
+$ ./run-all-issues.sh <issue_start_no> <issue_last_no>
 ```
+
+### Configuration (`config.ini`) ###
+| Section | Keys | Notes |
+|---|---|---|
+| `[source]` | `system`, `server`, `repository`, `username`, `password` | `system` is `github` (default) or `gogs`; `server` defaults to `github.com`, any other server is treated as GitHub Enterprise (`https://<server>/api/v3`) |
+| `[target]` | `server`, `repository`, `username`, `password` | same meaning as in `[source]` |
+| `[format]` | `date`, `issue_template`, `pull_request_template`, `comment_template` | optional; `date` is a `strftime` format (default `%A %b %d, %Y at %H:%M GMT`) |
+
+Missing usernames/passwords are requested interactively (see `query.py`). Command line options `-u/-p/-s/-t` and the template options override the config file.
+
+### `run-all-issues.sh` ###
+`run-all-issues.sh` calls `gh-issues-import-ng.py -i <n>` for every issue number from `issue_start_no` to `issue_last_no` and answers the confirmation prompt automatically. Edit the variables at the top of the script before running it:
+* `github_com_id`, `ISSUE_ITEMS_GROUP` (issues per group before a pause)
+* `USER_DEFINED_WAIT_TIME` (minutes), `WAIT_TIME_LEVEL` (0 = static, 1 = randomized wait)
+* `IMPORT_OPTION` (default `--ignore-milestone --ignore-labels`), `IMPORT_ERR_HANDLING_LEVEL` (0 = stop on error, 1 = wait for the rate limit reset and retry)
+
+Failed issue numbers and the current GitHub rate-limit headers are written to `output.log`. `./run-all-issues.sh --query` runs `gh-issues-import-ng.py --all`, which prints how many issues would be imported before asking for confirmation.
 
 
 ## Advanced ##
@@ -92,12 +127,12 @@ Run the script with the following command to import all open issues into the rep
  $ python3 gh-issues-import-ng.py --open
 ```
 
-If you want to import all issues including the closed ones, use `--all` instead of `--open`. Closed issues will be automatically closed in the target repository, but titles will begin with `[ISSUE][CLOSED]` and `[PR][CLOSE]`.
+If you want to import all issues including the closed ones, use `--all` instead of `--open`. Closed issues will be automatically closed in the target repository, (the issue is created and then patched to the `closed` state).
 
 Or to only import specific issues, run the script and include the issue numbers of all issues you wish to import.
 
 ```
- $ python3 gh-issues-import.py --issues 25 26 29
+ $ python3 gh-issues-import-ng.py --issues 25 26 29
 ```
 
 Every issue imported will create a new issue in the target repository. Remember that the ID of the issue in the new repository will most likely not be the same as the ID of the original issue. 
@@ -112,6 +147,12 @@ If allowed by GitHub's policies, it may be a good idea to use a token key instea
 * https://developer.github.com/apps/building-github-apps/understanding-rate-limits-for-github-apps/
 * https://developer.github.com/v3/rate_limit/
 
+## Testing ##
+The tests do not access the network; they mock the GitHub API calls.
+```bash
+$ python3 -m unittest discover -s tests
+```
+
 ## Evaluation ##
 <img src=./screenshot01.png>
 
@@ -120,3 +161,5 @@ If allowed by GitHub's policies, it may be a good idea to use a token key instea
 * [**Example issue with comments**](https://github.com/IQAndreas-testprojects/github-issues-import-example/issues/10) ([original](https://github.com/IQAndreas/github-issues-import/issues/3))
 * [**Example issue with milestone**](https://github.com/IQAndreas-testprojects/github-issues-import-example/issues/11) ([original](https://github.com/IQAndreas/github-issues-import/issues/9))
 
+## License ##
+MIT License, see [LICENSE.md](LICENSE.md).
