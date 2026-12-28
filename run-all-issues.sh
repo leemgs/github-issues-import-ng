@@ -51,7 +51,7 @@ White='\033[0;37m'        # White
 # Display initial messages
 echo -e "\n\n\n"
 echo -e "${Red}Starting a GitHub issue mover...${NC}"
-echo -e "[DEBUG] Please modify 'ISSUE_LAST' value by running './gh-issue-import-ng.py --all'."
+echo -e "[DEBUG] Please modify 'ISSUE_LAST' value by running './gh-issues-import-ng.py --all'."
 echo -e "[DEBUG] You can get the 'ISSUE_LAST' value from 'output: xxx new issues' message."
 
 # Understanding the rate limit rule of github.com

@@ -88,8 +88,8 @@ def init_config():
 
     def load_config_file(config_file_name):
         try:
-            config_file = open(config_file_name)
-            config.read_file(config_file)
+            with open(config_file_name) as config_file:
+                config.read_file(config_file)
             return True
         except (FileNotFoundError, IOError):
             return False
@@ -120,17 +120,6 @@ def init_config():
     if args.comment_template: config.set('format', 'comment_template', args.comment_template)
     if args.pull_request_template: config.set('format', 'pull_request_template', args.pull_request_template)
 
-    # manual setting for TAOS-CI
-    config.set('source', 'username', config.get('source', 'username'))
-    config.set('source', 'password', config.get('source', 'password'))
-    config.set('source', 'server', config.get('source', 'server'))
-    config.set('source', 'repository', config.get('source', 'repository'))
-
-    config.set('target', 'username', config.get('target', 'username'))
-    config.set('target', 'password', config.get('target', 'password'))
-    config.set('target', 'server', config.get('target', 'server'))
-    config.set('target', 'repository', config.get('target', 'repository'))
-
     config.set('settings', 'import-comments', str(not args.ignore_comments))
     config.set('settings', 'import-milestone', str(not args.ignore_milestone))
     config.set('settings', 'import-labels', str(not args.ignore_labels))
@@ -153,7 +142,7 @@ def init_config():
         # if SOURCE server is not github.com, then assume ENTERPRISE github (yourdomain.com/api/v3...)
         if config.get(which, 'server') == "github.com":
             api_url = "https://api.github.com"
-        elif config.get(which, 'system') == "gogs":
+        elif config.get(which, 'system', fallback='github') == "gogs":
             api_url = "https://{}/api/v1".format(config.get(which, 'server'))
         else:
             api_url = "https://%s/api/v3" % config.get(which, 'server')
@@ -202,7 +191,7 @@ def init_config():
 def format_date(datestring):
     # The date comes from the API in ISO-8601 format
     format = "%Y-%m-%dT%H:%M:%SZ"
-    if config.get("source", "system") == "gogs":
+    if config.get("source", "system", fallback="github") == "gogs":
         datestring = datestring[:-3] + datestring[-2:]
         #2016-11-02T13:36:53+0100
         format = "%Y-%m-%dT%H:%M:%S%z"
@@ -213,8 +202,8 @@ def format_date(datestring):
 
 def format_from_template(template_filename, template_data):
     from string import Template
-    template_file = open(template_filename, 'r')
-    template = Template(template_file.read())
+    with open(template_filename, 'r') as template_file:
+        template = Template(template_file.read())
     return template.substitute(template_data)
 
 
@@ -348,13 +337,13 @@ def import_comments(comments, issue_number):
     for comment in comments:
         template_data = {}
         template_data['user_name'] = comment['user']['login']
-        if config.get("source", "system") == "gogs":
+        if config.get("source", "system", fallback="github") == "gogs":
             template_data['user_url'] = config.get("source", "url") + "/" + template_data['user_name']
         else:
             template_data['user_url'] = comment['user']['html_url']
         template_data['user_avatar'] = comment['user']['avatar_url']
         template_data['date'] = format_date(comment['created_at'])
-        if config.get("source", "system") == "gogs":
+        if config.get("source", "system", fallback="github") == "gogs":
             template_data['url'] = config.get("source", "url") + "/issues/" + str(comment['id'])
         else:
             template_data['url'] = comment['html_url']
@@ -404,13 +393,6 @@ def import_issues(issues):
 
         new_issue = {}
         new_issue['title'] = issue['title']
-        # note: id will not be created remotely, used for local dereferencing
-        # note: id is not the same as number
-        new_issue['id'] = issue['id']
-        if issue['state'] == 'open':
-            open_issue_ids.append(issue['id'])
-        elif issue['state'] == 'closed':
-            closed_issue_ids.append(issue['id'])
 
         if config.getboolean('settings', 'import-comments') and 'comments' in issue and issue['comments'] != 0:
             num_new_comments += int(issue['comments'])
@@ -443,13 +425,13 @@ def import_issues(issues):
 
         template_data = {}
         template_data['user_name'] = issue['user']['login']
-        if config.get("source", "system") == "gogs":
+        if config.get("source", "system", fallback="github") == "gogs":
             template_data['user_url'] = "https://" + config.get("source", "server") + "/" + template_data['user_name']
         else:
             template_data['user_url'] = issue['user']['html_url']
         template_data['user_avatar'] = issue['user']['avatar_url']
         template_data['date'] = format_date(issue['created_at'])
-        if config.get("source", "system") == "gogs":
+        if config.get("source", "system", fallback="github") == "gogs":
             template_data['url'] = "https://" + config.get("source", "server") + "/" + \
                                    config.get("source", "repository") + "/issues/" + str(issue['number'])
         else:
